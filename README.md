@@ -17,7 +17,7 @@
 |---|---|
 | `web/` | 웹 앱 (Vite + React + TypeScript). 서버 없는 정적 사이트, 계산은 Web Worker |
 | `schedule_maker/` | 데스크톱 앱 (Python + PySide6) — 웹과 같은 알고리즘 |
-| `data/csv/` | 학기별 강의 CSV |
+| `data/csv/` | 학기별 강의 CSV (로컬 전용, git에 올리지 않음) |
 | `tools/export_courses.py` | CSV → 웹용 JSON 변환 |
 
 ## 개발

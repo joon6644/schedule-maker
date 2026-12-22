@@ -39,8 +39,13 @@ def test_find_all_matching_courses(mock_courses, basic_config):
     # Filter by name
     f = CourseFilter(name='Math')
     matched = generator._find_all_matching_courses(f)
-    assert len(matched) == 2 # Math and Math (B)
-    assert matched[0].name == 'Math' or matched[0].name == 'Math (B)'
+    assert [c.course_id for c in matched] == ['101'] # 똑같은 이름만, Math (B)는 제외
+
+    # 똑같은 이름이 없으면 키워드로 (띄어쓰기 = AND)
+    ids = lambda **kw: [c.course_id for c in generator._find_all_matching_courses(CourseFilter(**kw))]
+    assert ids(name='Mat') == ['101', '106']
+    assert ids(name='(B) English') == ['107']
+    assert ids(name='Math', professor='Prof. B') == []
 
 def test_generate_required_combinations(mock_courses, basic_config):
     # Setup: Math is Required
@@ -49,8 +54,8 @@ def test_generate_required_combinations(mock_courses, basic_config):
     generator = ScheduleGenerator(mock_courses, basic_config)
     combinations = generator._generate_required_combinations(generator.required_course_groups)
     
-    # Should have 2 combinations (one with Math, one with Math (B))
-    assert len(combinations) == 2
+    # Math 하나뿐 (Math (B)는 다른 과목)
+    assert len(combinations) == 1
     assert combinations[0].total_credits == 3
 
 def test_excluded_time_logic(mock_courses, basic_config):
@@ -73,7 +78,7 @@ def test_generate_schedules_integration(mock_courses, basic_config):
     # Desired: English, Physics
     # Min Credits: 6
     
-    basic_config.required_filters = [CourseFilter(name='Math')] # Will pick 101 or 106
+    basic_config.required_filters = [CourseFilter(name='Math')] # Will pick 101
     basic_config.desired_filters = [CourseFilter(name='English'), CourseFilter(name='Physics')]
     basic_config.min_credits = 6
     
@@ -86,7 +91,7 @@ def test_generate_schedules_integration(mock_courses, basic_config):
         assert sched.total_credits >= 6
         # Check required course existence
         course_names = [c.name for c in sched.courses]
-        assert 'Math' in course_names or 'Math (B)' in course_names
+        assert 'Math' in course_names
 
 def test_credit_limit_enforcement(mock_courses, basic_config):
     # Max Credits 5
@@ -108,7 +113,7 @@ def test_credit_limit_enforcement(mock_courses, basic_config):
 
 
 def test_required_course_excluded_time_enforcement(mock_courses, basic_config):
-    # Required: Math (Math is at Mon 09:00-10:30, Math (B) is at Mon 10:00-11:30)
+    # Required: Math (Mon 09:00-10:30)
     # Exclude: Monday 09:00-12:00
     basic_config.required_filters = [CourseFilter(name='Math')]
     basic_config.excluded_time_slots = [('월', '09:00', '12:00')]
@@ -149,3 +154,38 @@ def test_online_placeholder_slots_do_not_conflict(basic_config):
 
     assert len(results) == 1
     assert {c.course_id for c in results[0].courses} == {'201', '202', '203'}
+
+
+def test_restricted_courses_are_not_used_to_fill(basic_config):
+    # 비고에 수강 대상이 적힌 강의는 빈 학점 채우기에 쓰지 않음
+    courses = [
+        Course('101', 'Math', 3, 'Prof. A', [TimeSlot('월', '09:00', '10:30')]),
+        Course('301', '교양 A', 3, 'Prof. X', [TimeSlot('화', '09:00', '10:30')], target_grade='전학년', note='경영 전공 인정'),
+        Course('302', '교양 B', 3, 'Prof. Y', [TimeSlot('수', '09:00', '10:30')], target_grade='전학년', note='외국인학생 전용강좌'),
+    ]
+    basic_config.min_credits = 6
+    basic_config.required_filters = [CourseFilter(name='Math')]
+
+    results = ScheduleGenerator(courses, basic_config).generate_all_schedules()
+
+    assert [sorted(c.course_id for c in s.courses) for s in results] == [['101', '301']]
+
+    # 교양으로 채우기를 끄면 채우지 않고 빈 결과
+    basic_config.auto_fill = False
+    assert ScheduleGenerator(courses, basic_config).generate_all_schedules() == []
+
+
+@pytest.mark.parametrize('note, restricted', [
+    ('외국인학생 전용강좌', True),
+    ('미래융합대학 웹툰콘텐츠학과 전용 강좌(타 단과대 학생 수강 불가)', True),
+    ('TOPIK4급 이상 외국인학생 전용강좌', True),
+    ('3-4학년', True),
+    ('', False),
+    ('N/P', False),
+    ('외국인학생의 경우 Topik 4-5급 이상', False),
+    ('경영대학 외국인신입생(9월입학) 일괄수강+일반학생 수강가능', False),
+    ('온라인(원격수업)', False),
+    ('경영,경정, 24학번 이전 국통 전공 인정 (합반강좌)', False),
+])
+def test_restricted_note(note, restricted):
+    assert Course('1', 'A', 3, 'P', [], note=note).is_restricted is restricted

@@ -25,6 +25,10 @@ export interface CourseData {
   category: string
   grade: string
   slots: TimeSlot[]
+  /** 비고 (예: 외국인학생 전용강좌) */
+  note?: string
+  /** 비고에 수강 대상이 적힌 강의 (Python Course.is_restricted) → 무작위 채우기에서 제외 */
+  restricted?: boolean
 }
 
 /** 엔진 내부용 강의 (충돌 검사용 비트마스크 포함) */
@@ -34,7 +38,7 @@ export interface Course extends CourseData {
   signature: string
 }
 
-/** 강의 필터: 강의번호(정확히 일치) 또는 강의명/교수명(띄어쓰기 = AND) */
+/** 강의 필터: 강의번호(정확히 일치) 또는 강의명/교수명 (찾는 규칙은 findCourses) */
 export interface CourseFilter {
   courseId?: string
   name?: string
@@ -54,6 +58,8 @@ export interface ScheduleConfig {
   desired: CourseFilter[]
   excludedDays: Day[]
   excludedTimes: ExcludedTime[]
+  /** 담은 강의로 최소 학점이 안 되면 '전학년' 교양으로 채우기 (없으면 켜짐: 이 설정이 생기기 전에 저장한 조건) */
+  autoFill?: boolean
 }
 
 export interface ScheduleResult {

@@ -58,7 +58,7 @@ export function Timetable({
   const clampTime = (time: string) => Math.min(Math.max(toMinutes(time), startHour * 60), endHour * 60)
   const top = (time: string) => `calc(${(clampTime(time) - startHour * 60) / 60} * ${HOUR})`
   const height = (start: string, end: string) => `calc(${(clampTime(end) - clampTime(start)) / 60} * ${HOUR})`
-  const columns = `40px repeat(${days.length}, minmax(0, 1fr))`
+  const columns = `2.5rem repeat(${days.length}, minmax(0, 1fr))`
   const bodyHeight = `calc(${hours.length} * ${HOUR})`
 
   return (
@@ -68,7 +68,7 @@ export function Timetable({
         <div />
         {/* 틀은 조건과 상관없이 항상 같은 모양 */}
         {days.map((d) => (
-          <div key={d} className="text-center text-[13px] font-semibold text-fg-muted">
+          <div key={d} className="text-center text-footnote font-semibold text-fg-muted">
             {d}
           </div>
         ))}
@@ -80,7 +80,7 @@ export function Timetable({
           {hours.map((h, i) => (
             <span
               key={h}
-              className="absolute right-2 -translate-y-1/2 text-[11px] leading-none text-fg-subtle tabular-nums"
+              className="absolute right-2 -translate-y-1/2 text-caption2 leading-none text-fg-muted tabular-nums"
               style={{ top: `calc(${i} * ${HOUR})` }}
             >
               {h}시
@@ -132,8 +132,8 @@ export function Timetable({
                         ['--tw-ring-color' as string]: color.bar,
                       }}
                     >
-                      <span className="block text-[11px] leading-[1.2] font-semibold break-keep [overflow-wrap:anywhere] sm:text-[12px]">{course.name}</span>
-                      <span className="block truncate text-[10px] leading-[1.2] opacity-75 sm:text-[11px]">
+                      <span className="block text-caption2 leading-[1.2] font-semibold break-keep [overflow-wrap:anywhere] sm:text-caption">{course.name}</span>
+                      <span className="block truncate text-micro leading-[1.2] opacity-85 sm:text-caption2">
                         {[s.room, course.professor].filter(Boolean).join(' · ')}
                       </span>
                     </div>
@@ -161,7 +161,7 @@ export function Timetable({
                       onClick={() => onCourseClick?.(course)}
                       className={cx(
                         // 각진 블록: 시간표다운 정돈된 인상
-                        'group animate-fade-in absolute inset-x-[2px] overflow-hidden rounded-[2px] text-left transition hover:brightness-[0.97] active:scale-[0.98]',
+                        'press group animate-fade-in absolute inset-x-[2px] overflow-hidden rounded-[2px] text-left transition hover:brightness-[0.97] active:scale-[0.98]',
                         // 미리보기 중에는 원래 시간표를 희미하게
                         // (opacity 대신 filter: 페이드인 애니메이션의 opacity 에 덮이지 않도록)
                         previewing && '[filter:opacity(0.3)_saturate(0.6)]',
@@ -187,14 +187,15 @@ ${isPinned ? '눌러서 고정 해제' : '눌러서 고정'}`}
                           <span
                             className={cx(
                               'min-w-0 leading-[1.2] font-semibold break-keep [overflow-wrap:anywhere]',
-                              longName ? 'text-[10px] sm:text-[11px]' : 'text-[11px] sm:text-[12px]',
+                              longName ? 'text-micro sm:text-caption2' : 'text-caption2 sm:text-caption',
                             )}
                           >
                             {course.name}
                           </span>
-                          {isPinned && <Pin size={11} className="mt-px shrink-0" fill="currentColor" />}
+                          {/* 좁은 화면에서는 테두리로만: 핀이 자리를 차지하면 이름이 한 글자씩 끊김 */}
+                          {isPinned && <Pin size={11} className="mt-px hidden shrink-0 sm:block" fill="currentColor" />}
                         </span>
-                        <span className={cx('truncate text-[10px] leading-[1.2] opacity-75 sm:text-[11px]', short ? 'mt-0' : 'mt-0.5', metaClass)}>
+                        <span className={cx('truncate text-micro leading-[1.2] opacity-85 sm:text-caption2', short ? 'mt-0' : 'mt-0.5', metaClass)}>
                           {[s.room, course.professor].filter(Boolean).join(' · ')}
                         </span>
                       </span>
@@ -208,7 +209,7 @@ ${isPinned ? '눌러서 고정 해제' : '눌러서 고정'}`}
 
       {/* 시간표 밖 강의 (온라인 등) — 블록과 같은 색, 눌러서 고정 */}
       {offGrid.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-1.5" style={{ paddingLeft: 40 }}>
+        <div className="mt-3 flex flex-wrap gap-1.5" style={{ paddingLeft: '2.5rem' }}>
           {offGrid.map(({ course, color: colorNo, isPreview }) => {
             const color = courseColorVars(colorNo)
             const isPinned = !isPreview && pinned.has(course.name)
@@ -221,7 +222,7 @@ ${isPinned ? '눌러서 고정 해제' : '눌러서 고정'}`}
                 onClick={() => onCourseClick?.(course)}
                 title={`${course.name} · ${course.professor} · ${times} (시간표 밖)`}
                 className={cx(
-                  'flex h-7 items-center gap-1 rounded-[2px] px-2 text-[12px] font-semibold',
+                  'hit press flex h-7 items-center gap-1 rounded-[2px] px-2 text-caption font-semibold transition active:scale-[0.98]',
                   previewing && !isPreview && '[filter:opacity(0.3)_saturate(0.6)]',
                   isPreview && 'shadow-md ring-1 ring-inset',
                   isPinned && 'ring-2 ring-inset',

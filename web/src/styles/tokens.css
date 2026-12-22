@@ -36,8 +36,8 @@
 
   /* ── Color / Text ─────────────────────────────────── */
   --color-fg: #1d1d1f;
-  --color-fg-muted: #6e6e73;
-  --color-fg-subtle: #a1a1a6;
+  --color-fg-muted: #636368; /* 읽는 글자는 여기까지: 회색 버튼 위에서도 4.5:1 이상 */
+  --color-fg-subtle: #828287; /* 아이콘·장식 전용 (3:1). 글자에는 쓰지 않음 */
   --color-fg-on-accent: #ffffff;
 
   /* ── Color / Accent (유일한 강조색, OKLCH 0.52 0.14 262) ── */
@@ -50,7 +50,7 @@
   /* ── Color / Status (오류·경고 문구에만) ─────────────── */
   --color-danger: #c13c3b;
   --color-danger-soft: #fceeec;
-  --color-warning: #9a6418;
+  --color-warning: #925e16;
   --color-warning-soft: #fdf1d8;
   --color-success: #2e7d4a;
 
@@ -77,7 +77,27 @@
   --radius-lg: 14px;
   --radius-xl: 22px;
 
-  /* ── Typography ───────────────────────────────────── */
+  /* ── Typography ─────────────────────────────────────
+   * 크기는 rem (사용자의 글자 크기 설정을 따름), 자간은 크기마다: 작을수록 넓게, 클수록 좁게.
+   * 이 토큰만 쓰고 text-[13px]·tracking-* 를 직접 쓰지 않음 */
+  --text-micro: 0.625rem; /* 10 */
+  --text-micro--letter-spacing: 0.005em;
+  --text-caption2: 0.6875rem; /* 11 */
+  --text-caption2--letter-spacing: 0.002em;
+  --text-caption: 0.75rem; /* 12 */
+  --text-caption--letter-spacing: 0em;
+  --text-footnote: 0.8125rem; /* 13 */
+  --text-footnote--letter-spacing: -0.005em;
+  --text-label: 0.875rem; /* 14 */
+  --text-label--letter-spacing: -0.009em;
+  --text-subhead: 0.9375rem; /* 15 */
+  --text-subhead--letter-spacing: -0.012em;
+  --text-callout: 1rem; /* 16 */
+  --text-callout--letter-spacing: -0.014em;
+  --text-headline: 1.0625rem; /* 17 */
+  --text-headline--letter-spacing: -0.017em;
+  --text-title: 1.75rem; /* 28 */
+  --text-title--letter-spacing: -0.024em;
   /* macOS/iOS 에서는 SF Pro + Apple SD Gothic Neo, 그 외에서는 Pretendard */
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Pretendard Variable', Pretendard,
     system-ui, 'Noto Sans KR', 'Malgun Gothic', sans-serif;
@@ -108,8 +128,8 @@
 
   /* 글자도 순백 대신 한 단계 낮춘 밝기 (본문 대비 12.7:1) */
   --color-fg: #e7e7ea;
-  --color-fg-muted: #aaaaad;
-  --color-fg-subtle: #747477;
+  --color-fg-muted: #b6b6ba;
+  --color-fg-subtle: #88888c;
   --color-fg-on-accent: #ffffff;
 
   --color-accent: #4972c0; /* 버튼 채움: 흰 글자 대비 4.7 */
@@ -119,7 +139,7 @@
   --color-toggle: #4972c0;
 
   --color-danger: #e97871;
-  --color-danger-soft: #562d2a;
+  --color-danger-soft: #4a2825;
   --color-warning: #e6bd77;
   --color-warning-soft: #4b3a1d;
   --color-success: #6bc48a;
@@ -143,7 +163,39 @@
 
 :root {
   /* ── Layout ───────────────────────────────────────── */
-  --layout-header-height: 56px;
-  --layout-sidebar-width: 400px;
-  --timetable-hour-height: 58px;
+  --layout-header-height: 3.5rem;
+  --layout-sidebar-width: 25rem;
+  --timetable-hour-height: 3.625rem;
+
+  /* 노치·홈 바를 피하는 여백 (없는 기기에서는 0) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --header-space: calc(var(--layout-header-height) + var(--safe-top));
+  /* 모바일의 떠 있는 바 위치 */
+  --bar-left: calc(1rem + var(--safe-left));
+  --bar-right: calc(1rem + var(--safe-right));
+  --bar-bottom: max(1rem, var(--safe-bottom));
+  --bar-bottom-compact: max(0.75rem, var(--safe-bottom));
+}
+
+/* '대비 높이기'를 켠 사용자: 흐린 글자와 선을 진하게 */
+@media (prefers-contrast: more) {
+  :root {
+    --color-fg-muted: #48484a;
+    --color-fg-subtle: #636366;
+    --color-border: #3c3c4399;
+    --color-border-strong: #636366;
+    --color-grid: #3c3c434d;
+    --color-surface-sunken: #7676803d;
+  }
+  [data-theme='dark'] {
+    --color-fg-muted: #d1d1d6;
+    --color-fg-subtle: #aeaeb2;
+    --color-border: #ffffff80;
+    --color-border-strong: #aeaeb2;
+    --color-grid: #ffffff40;
+    --color-surface-sunken: #ffffff33;
+  }
 }

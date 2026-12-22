@@ -1,6 +1,7 @@
 import { AlertCircle, Bookmark, CalendarRange, ChevronLeft, ChevronRight, Loader2, Pin, Plus, Repeat2, Sparkles } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ReactNode, type TouchEvent } from 'react'
-import { Badge, Button, cx, EmptyState, IconButton, NameForm, nextName, Popover, type ToastData } from '../components/ui'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { SwipePages } from '../components/SwipePages'
+import { Badge, Button, cx, EmptyState, IconButton, NameForm, nextName, Popover, useHold, type ToastData } from '../components/ui'
 import { timeSummary } from '../engine/course'
 import type { CourseData, GenerationOutput, ScheduleConfig, ScheduleResult } from '../engine/types'
 import { assignColors, courseColorVars } from '../lib/courseColors'
@@ -84,7 +85,7 @@ export function ResultView({ generation, courses, onAddCourses, savedView, onSav
   if (!output) {
     return (
       <FadedGrid>
-        <div className="flex items-center justify-center gap-2 py-24 text-[15px] text-fg-muted">
+        <div className="flex items-center justify-center gap-2 py-24 text-subhead text-fg-muted">
           <Loader2 size={16} className="animate-spin" /> 조합을 찾는 중…
         </div>
       </FadedGrid>
@@ -98,7 +99,7 @@ function EmptyGrid({ subtitle, notice, preview }: { subtitle: ReactNode; notice?
   const config = useConfig()
   const showAvoid = useStore().state.showAvoid
   return (
-    <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_280px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_280px]">
       <div className="min-w-0">
         <ResultHeader title="시간표" subtitle={subtitle} />
         <Timetable
@@ -108,7 +109,7 @@ function EmptyGrid({ subtitle, notice, preview }: { subtitle: ReactNode; notice?
           preview={preview ?? undefined}
           pinned={NO_PINS}
         />
-        {notice && <p className="mt-4 rounded-md bg-surface-sunken px-3.5 py-2.5 text-[13px] whitespace-pre-line text-fg-muted">{notice}</p>}
+        {notice && <p className="mt-4 rounded-md bg-surface-sunken px-3.5 py-2.5 text-footnote whitespace-pre-line text-fg-muted">{notice}</p>}
       </div>
     </div>
   )
@@ -147,7 +148,7 @@ function Results({ output, running, courses, viewer, onViewerChange, notify, pre
   const index = Math.max(0, viewer.key ? filtered.findIndex((s) => scheduleKey(s) === viewer.key) : 0)
   const current = filtered[index]
   const currentCourses = current ? resolve(current) : []
-  const colors = useShownColors(currentCourses)
+  const colors = shownColors(currentCourses)
   const savedEntry = current ? saved.find((s) => s.id === scheduleKey(current)) : undefined
 
   const go = (delta: number) => {
@@ -155,7 +156,6 @@ function Results({ output, running, courses, viewer, onViewerChange, notify, pre
     onViewerChange({ pins, key: scheduleKey(filtered[(index + delta + filtered.length) % filtered.length]) })
   }
   useArrowKeys(go)
-  const swipe = useSwipe(go)
 
   /** 고정 조건을 바꾸되, 지금 보던 시간표가 여전히 맞으면 그대로 머묾 */
   const applyPins = (next: Pins, failMessage: string) => {
@@ -216,8 +216,16 @@ function Results({ output, running, courses, viewer, onViewerChange, notify, pre
   const missingDesired = output.desiredNames.filter((n) => !currentCourses.some((c) => c.name === n))
   const requiredSet = new Set(output.requiredNames)
 
+  /** 교양으로 채우기를 꺼서 조합이 없을 때, 그 자리에서 켜기 */
+  const fillButton = (variant: 'primary' | 'ghost') =>
+    config.autoFill === false && (
+      <Button variant={variant} size={variant === 'ghost' ? 'sm' : 'md'} onClick={() => dispatch({ type: 'setAutoFill', on: true })}>
+        교양으로 채우기
+      </Button>
+    )
+
   return (
-    <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_280px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_280px]">
       <div className="min-w-0">
         <ResultHeader
           title="시간표"
@@ -243,49 +251,70 @@ function Results({ output, running, courses, viewer, onViewerChange, notify, pre
 
         {/* 시간표 위에는 아무것도 끼워 넣지 않음 → 고정·재계산해도 시간표가 움직이지 않게 */}
         {current || emptyGrid ? (
-          <div className={cx('touch-pan-y transition-opacity', running && 'opacity-50')} {...(current ? swipe : {})}>
-            {/* 조합이 0개여도 PC 에서는 빈 틀 유지 (미리보기용) */}
-            <Timetable
-              courses={currentCourses}
-              colors={colors}
-              avoid={state.showAvoid ? { days: config.excludedDays, times: config.excludedTimes } : undefined}
-              preview={preview ?? undefined}
-              pinned={new Set(pins.keys())}
-              onCourseClick={toggleCourse}
-            />
-          </div>
+          // 조합이 0개여도 PC 에서는 빈 틀 유지 (미리보기용)
+          <SwipePages
+            total={filtered.length}
+            go={go}
+            className={cx('transition-opacity', running && 'opacity-50')}
+            page={(offset) => {
+              const shown = offset === 0 ? current : filtered[(index + offset + filtered.length) % filtered.length]
+              const list = shown ? resolve(shown) : []
+              return (
+                <Timetable
+                  courses={list}
+                  colors={shownColors(list)}
+                  avoid={state.showAvoid ? { days: config.excludedDays, times: config.excludedTimes } : undefined}
+                  preview={offset === 0 ? (preview ?? undefined) : undefined}
+                  pinned={new Set(pins.keys())}
+                  onCourseClick={toggleCourse}
+                />
+              )
+            }}
+          />
         ) : (
           <FadedGrid>
             <EmptyState
               icon={<CalendarRange size={44} strokeWidth={1.25} />}
               title="조건에 맞는 시간표가 없어요"
-              description="학점 범위를 넓히거나, 공강·피하고 싶은 시간을 줄이거나, 희망 강의를 더 담아 보세요."
+              description="학점 범위를 넓히거나 강의를 더 담아 보세요"
+              action={fillButton('primary')}
             />
           </FadedGrid>
         )}
 
+        {/* PC 는 빈 틀만 남으므로 이유를 아래에 */}
+        {!current && emptyGrid && !running && (
+          <div className="mt-4 flex min-h-11 items-center justify-between gap-3 rounded-md bg-surface-sunken py-1.5 pr-2 pl-3.5 text-footnote text-fg-muted">
+            조건에 맞는 시간표가 없어요
+            {fillButton('ghost')}
+          </div>
+        )}
         {(output.timedOut || current?.randomFilled) && (
           <div className="mt-4 space-y-2">
             {output.timedOut && (
-              <p className="rounded-md bg-warning-soft px-3.5 py-2.5 text-[13px] text-warning">
+              <p className="rounded-md bg-warning-soft px-3.5 py-2.5 text-footnote text-warning">
                 조합이 너무 많아 제한 시간 안에 찾은 결과만 보여드려요. 조건을 좁혀 보세요.
               </p>
             )}
             {current?.randomFilled && (
-              <p className="flex items-center gap-2 rounded-md bg-surface-sunken px-3.5 py-2.5 text-[13px] text-fg-muted">
-                <Sparkles size={14} /> 담은 강의만으로는 최소 학점을 채울 수 없어서 ‘전학년’ 교양으로 빈 시간을 채웠어요.
-              </p>
+              <div className="flex min-h-11 items-center gap-2 rounded-md bg-surface-sunken py-1.5 pr-2 pl-3.5 text-footnote text-fg-muted">
+                <Sparkles size={14} className="shrink-0" />
+                <span className="min-w-0 flex-1">모자란 학점은 ‘전학년’ 교양으로 채웠어요</span>
+                <Button variant="ghost" size="sm" aria-label="교양으로 채우기 끄기" onClick={() => dispatch({ type: 'setAutoFill', on: false })}>
+                  끄기
+                </Button>
+              </div>
             )}
           </div>
         )}
       </div>
 
       {current && (
-        <aside className="space-y-8 xl:pt-[72px]">
+        <aside className="space-y-8 xl:pt-[4.5rem]">
           <div>
             {/* 높이 고정: '모두 해제'가 생겨도 목록이 밀리지 않게 */}
             <div className="mb-1 flex h-7 items-center justify-between">
-              <p className="text-[13px] font-medium text-fg-muted">이 시간표의 강의</p>
+              <p className="text-footnote font-medium text-fg-muted">이 시간표의 강의</p>
               {pins.size > 0 && (
                 <Button variant="ghost" size="sm" onClick={clearPins}>
                   고정 모두 해제
@@ -296,8 +325,8 @@ function Results({ output, running, courses, viewer, onViewerChange, notify, pre
               {currentCourses.map((c) => {
                 const isPinned = pins.has(c.name)
                 return (
-                  <li key={c.id} className="flex items-center rounded-md transition-colors hover:bg-surface-hover">
-                    <button type="button" onClick={() => toggleCourse(c)} aria-pressed={isPinned} className="flex min-w-0 flex-1 text-left">
+                  <li key={c.id} className="flex items-center gap-1 rounded-md transition-colors hover:bg-surface-hover pointer-coarse:gap-2">
+                    <button type="button" onClick={() => toggleCourse(c)} aria-pressed={isPinned} className="press flex min-w-0 flex-1 text-left transition active:opacity-60">
                       <CourseInfo
                         course={c}
                         color={colors.get(c.name)}
@@ -316,7 +345,7 @@ function Results({ output, running, courses, viewer, onViewerChange, notify, pre
                       aria-pressed={isPinned}
                       title={isPinned ? '고정 해제' : '이 분반이 든 시간표만 보기'}
                       className={cx(
-                        'mr-1 flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition-colors active:scale-95',
+                        'hit press mr-2 flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-caption font-medium transition active:scale-95',
                         isPinned ? 'bg-accent text-fg-on-accent hover:bg-accent-hover' : 'bg-surface-sunken text-fg-muted hover:text-fg',
                       )}
                     >
@@ -331,8 +360,8 @@ function Results({ output, running, courses, viewer, onViewerChange, notify, pre
 
           {missingDesired.length > 0 && (
             <div>
-              <p className="mb-2 text-[13px] font-medium text-fg-muted">빠진 희망 강의</p>
-              <div className="flex flex-wrap gap-1.5">
+              <p className="mb-2 text-footnote font-medium text-fg-muted">빠진 희망 강의</p>
+              <div className="flex flex-wrap gap-1.5 pointer-coarse:gap-y-4">
                 {missingDesired.map((name) => (
                   <Button
                     key={name}
@@ -363,22 +392,22 @@ function SavedResult({ entry, saved, courses, preview, onOpen }: {
   const config = useConfig()
   const showAvoid = useStore().state.showAvoid
   const byId = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses])
-  const list = entry.courseIds.map((id) => byId.get(id)).filter((c): c is CourseData => !!c)
-  const colors = useShownColors(list)
+  const resolve = (s: SavedSchedule) => s.courseIds.map((id) => byId.get(id)).filter((c): c is CourseData => !!c)
+  const list = resolve(entry)
+  const colors = shownColors(list)
   const index = saved.findIndex((s) => s.id === entry.id)
   const go = (delta: number) => onOpen(saved[(index + delta + saved.length) % saved.length].id)
   useArrowKeys(go)
-  const swipe = useSwipe(go)
 
   return (
-    <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_280px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_280px]">
       <div className="min-w-0">
         <ResultHeader
           title={entry.name}
           subtitle={
             <>
               저장한 시간표 ·
-              <button type="button" onClick={() => onOpen(null)} className="font-medium text-accent-fg hover:underline">
+              <button type="button" onClick={() => onOpen(null)} className="hit press font-medium text-accent-fg transition hover:underline active:opacity-60">
                 조합으로 돌아가기
               </button>
             </>
@@ -386,18 +415,25 @@ function SavedResult({ entry, saved, courses, preview, onOpen }: {
           stats={{ credits: entry.totalCredits, count: list.length, config }}
           controls={<Pager index={index} total={saved.length} go={go} />}
         />
-        <div className="touch-pan-y" {...swipe}>
-          <Timetable
-            courses={list}
-            colors={colors}
-            avoid={showAvoid ? { days: config.excludedDays, times: config.excludedTimes } : undefined}
-            preview={preview ?? undefined}
-            pinned={NO_PINS}
-          />
-        </div>
+        <SwipePages
+          total={saved.length}
+          go={go}
+          page={(offset) => {
+            const shown = resolve(saved[(index + offset + saved.length) % saved.length])
+            return (
+              <Timetable
+                courses={shown}
+                colors={shownColors(shown)}
+                avoid={showAvoid ? { days: config.excludedDays, times: config.excludedTimes } : undefined}
+                preview={offset === 0 ? (preview ?? undefined) : undefined}
+                pinned={NO_PINS}
+              />
+            )
+          }}
+        />
       </div>
-      <aside className="xl:pt-[72px]">
-        <p className="mb-1 flex h-7 items-center text-[13px] font-medium text-fg-muted">이 시간표의 강의</p>
+      <aside className="xl:pt-[4.5rem]">
+        <p className="mb-1 flex h-7 items-center text-footnote font-medium text-fg-muted">이 시간표의 강의</p>
         <ul className="-mx-2">
           {list.map((c) => (
             <li key={c.id}>
@@ -422,39 +458,43 @@ function ResultHeader({ title, subtitle, stats, controls }: {
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <h2 className="truncate text-[28px] leading-tight font-bold tracking-tight">{title}</h2>
-        <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-fg-muted tabular-nums">{subtitle}</p>
+        <h2 className="truncate text-title leading-tight font-bold">{title}</h2>
+        <p className="mt-0.5 flex items-center gap-1.5 text-footnote text-fg-muted tabular-nums">{subtitle}</p>
       </div>
       {stats && (
         <div className="flex w-full items-center justify-between gap-5 sm:ml-auto sm:w-auto">
           {/* 왼쪽 제목 블록과 같은 글자 크기·줄 높이 → '시간표'↔'20학점', 설명↔'8과목' 이 같은 줄 */}
           <div className="sm:text-right">
-            <p className="text-[28px] leading-tight font-bold tracking-tight tabular-nums">
+            <p className="text-title leading-tight font-bold tabular-nums">
               {stats.credits}
-              <span className="ml-0.5 text-[15px] font-semibold text-fg-muted">학점</span>
+              <span className="ml-0.5 text-subhead font-semibold text-fg-muted">학점</span>
             </p>
-            <p className="mt-0.5 text-[13px] text-fg-muted tabular-nums">
+            <p className="mt-0.5 text-footnote text-fg-muted tabular-nums">
               {stats.count}과목 · 목표 {stats.config.minCredits}–{stats.config.maxCredits}학점
             </p>
           </div>
-          <div className="flex items-center gap-1.5">{controls}</div>
+          {/* relative: 좁은 화면에서 저장 창이 이 묶음의 오른쪽 끝에 맞춰 열림 (Popover) */}
+          <div className="relative flex items-center gap-1.5 pointer-coarse:gap-3">{controls}</div>
         </div>
       )}
     </div>
   )
 }
 
+/** 누르고 있으면 계속 넘어감 */
 function Pager({ index, total, go }: { index: number; total: number; go: (delta: number) => void }) {
+  const prev = useHold(() => go(-1))
+  const next = useHold(() => go(1))
   return (
     <div className="flex h-9 items-center rounded-full bg-surface-sunken px-0.5">
-      <IconButton label="이전 시간표 (←)" size="sm" className="size-8" onClick={() => go(-1)}>
+      <IconButton label="이전 시간표 (←)" size="sm" className="size-8" {...prev}>
         <ChevronLeft size={18} strokeWidth={2.2} />
       </IconButton>
-      <span className="min-w-20 text-center text-[14px] font-semibold tabular-nums">
+      <span className="min-w-20 text-center text-label font-semibold tabular-nums">
         {(index + 1).toLocaleString()}
         <span className="font-normal text-fg-muted"> / {formatCount(total)}</span>
       </span>
-      <IconButton label="다음 시간표 (→)" size="sm" className="size-8" onClick={() => go(1)}>
+      <IconButton label="다음 시간표 (→)" size="sm" className="size-8" {...next}>
         <ChevronRight size={18} strokeWidth={2.2} />
       </IconButton>
     </div>
@@ -504,10 +544,10 @@ function CourseInfo({ course, color, badge }: { course: CourseData; color?: numb
       <span className="mt-[5px] size-2.5 shrink-0 rounded-full" style={{ background: courseColorVars(color ?? 1).bar }} />
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-          <span className="min-w-0 text-[14px] leading-snug font-semibold tracking-tight break-keep [overflow-wrap:anywhere]">{course.name}</span>
+          <span className="min-w-0 text-label leading-snug font-semibold break-keep [overflow-wrap:anywhere]">{course.name}</span>
           {badge}
         </span>
-        <span className="block truncate text-[12px] text-fg-muted">
+        <span className="block truncate text-caption text-fg-muted">
           {course.professor} · {course.credits}학점 · {timeSummary(course)}
         </span>
       </span>
@@ -516,30 +556,8 @@ function CourseInfo({ course, color, badge }: { course: CourseData; color?: numb
 }
 
 /** 지금 보이는 시간표의 강의끼리만 색을 나눠서, 한 화면 안에서는 색이 겹치지 않게 */
-function useShownColors(list: CourseData[]) {
-  const names = [...new Set(list.map((c) => c.name))].join('|')
-  return useMemo(() => assignColors(names ? names.split('|') : []), [names])
-}
-
-/** 터치: 시간표를 옆으로 밀면 다음(←)/이전(→) 시간표. 세로 스크롤은 그대로 */
-function useSwipe(go: (delta: number) => void) {
-  const start = useRef<{ x: number; y: number } | null>(null)
-  return {
-    onTouchStart: (e: TouchEvent) => {
-      const t = e.touches[0]
-      start.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null
-    },
-    onTouchEnd: (e: TouchEvent) => {
-      const from = start.current
-      start.current = null
-      if (!from) return
-      const t = e.changedTouches[0]
-      const dx = t.clientX - from.x
-      const dy = t.clientY - from.y
-      // 충분히 길고 가로가 뚜렷할 때만 (대각선·세로 스크롤은 무시)
-      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1)
-    },
-  }
+function shownColors(list: CourseData[]) {
+  return assignColors([...new Set(list.map((c) => c.name))])
 }
 
 /** ← → 키로 넘기기 (입력 중에는 무시) */

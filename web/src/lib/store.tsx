@@ -47,6 +47,7 @@ export type Action =
   | { type: 'moveFilter'; list: ListType; index: number }
   | { type: 'updateFilter'; list: ListType; index: number; filter: CourseFilter }
   | { type: 'setCredits'; min: number; max: number }
+  | { type: 'setAutoFill'; on: boolean }
   | { type: 'toggleDay'; day: Day }
   | { type: 'addExcludedTime'; time: ExcludedTime }
   | { type: 'removeExcludedTime'; index: number }
@@ -122,6 +123,8 @@ function reducer(state: AppState, action: Action): AppState {
       return updateConfig(state, (c) => ({ ...c, [action.list]: c[action.list].map((f, i) => (i === action.index ? action.filter : f)) }))
     case 'setCredits':
       return updateConfig(state, (c) => ({ ...c, minCredits: action.min, maxCredits: action.max }))
+    case 'setAutoFill':
+      return updateConfig(state, (c) => ({ ...c, autoFill: action.on }))
     case 'toggleDay':
       return updateConfig(state, (c) => ({
         ...c,

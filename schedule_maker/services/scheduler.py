@@ -6,7 +6,7 @@ DFS 백트래킹 한 번으로 조건을 만족하는 모든 시간표 조합을
 - 비트마스크 충돌 검사
 - 남은 학점 합(suffix sum) 기반 가지치기
 - 중복 제거 (content hash)
-- 순수 시간표가 없을 때만 무작위 채우기 (Fill 모드)
+- 순수 시간표가 없을 때만 무작위 채우기 (Fill 모드, 설정에서 끌 수 있음)
 """
 import random
 import time
@@ -40,6 +40,7 @@ class ScheduleGenerator:
             c for c in all_courses 
             if ("전학년" in c.target_grade or "전학년" in c.category) 
             and c.name not in BusinessConstants.EXCLUDED_RANDOM_FILL_SUBJECTS
+            and not c.is_restricted
         ]
         
         # [Refactor] 필수 강의 Grouping 로직 개선 (Object-Oriented Fix)
@@ -100,18 +101,14 @@ class ScheduleGenerator:
 
     def _find_all_matching_courses(self, filter_obj: CourseFilter) -> List[Course]:
         """필터에 매칭되는 모든 강의 찾기"""
-        matched = []
-        for course in self.all_courses:
-            if filter_obj.matches(course):
-                matched.append(course)
-        return matched
+        return filter_obj.find(self.all_courses)
     
     def generate_all_schedules(self, progress_callback: Optional[Callable[[str], None]] = None) -> List[Schedule]:
         """
         전수 탐색 DFS로 시간표 생성
 
         - 순수 시간표: 조건을 만족하는 모든 조합을 한 번의 DFS로 수집 (결정적)
-        - 순수 시간표가 없으면: 학점 미달 시간표에 '전학년' 강의를 무작위로 채움 (Fill 모드)
+        - 순수 시간표가 없으면: 학점 미달 시간표에 '전학년' 강의를 무작위로 채움 (Fill 모드, auto_fill 이 켜져 있을 때만)
         - 제한 시간 (AlgoConfig.MAX_TOTAL_TIME_SECONDS) 초과 시 찾은 결과까지만 반환
         """
         print("\n" + "=" * 60)
@@ -180,8 +177,8 @@ class ScheduleGenerator:
             required_combinations, available_desired, found_signatures, deadline, progress_callback
         )
 
-        # 5. 순수 시간표가 하나도 없으면 무작위 채우기 모드
-        if not results:
+        # 5. 순수 시간표가 하나도 없으면 무작위 채우기 모드 (설정에서 껐으면 빈 결과 그대로)
+        if not results and self.config.auto_fill:
             logger.info("순수 시간표 없음 - Fill 모드 전환")
             print("\n💡 [Mode Switch] 조건을 만족하는 순수 시간표가 없습니다. 무작위 채우기 모드로 전환합니다.")
             partials = self._collect_partial_schedules(required_combinations, available_desired, deadline)

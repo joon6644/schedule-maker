@@ -79,6 +79,8 @@ export function describeChange(prev: ScheduleConfig, next: ScheduleConfig): stri
   if (prev.minCredits !== next.minCredits || prev.maxCredits !== next.maxCredits) {
     return `학점 범위 ${next.minCredits}–${next.maxCredits}`
   }
+  const fill = next.autoFill !== false
+  if ((prev.autoFill !== false) !== fill) return `교양으로 채우기 ${fill ? '켬' : '끔'}`
   const dayOn = next.excludedDays.find((d) => !prev.excludedDays.includes(d))
   if (dayOn) return `${dayOn}요일 공강`
   const dayOff = prev.excludedDays.find((d) => !next.excludedDays.includes(d))

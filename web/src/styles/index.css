@@ -2,10 +2,49 @@
 /* 디자인 토큰 (@theme) → bg-surface, text-fg-muted, border-border, rounded-md 등의 유틸리티로 사용 */
 @import './tokens.css';
 
+/* 터치에는 hover 가 없음: 누른 뒤 hover 모양이 남지 않게 마우스에서만 */
+@custom-variant hover {
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      @slot;
+    }
+  }
+}
+
 html,
-body,
-#root {
+body {
   height: 100%;
+  /* 당겨서 새로고침·화면 전체 튕김 방지 (안쪽 스크롤의 튕김은 그대로) */
+  overscroll-behavior: none;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent; /* 누름 반응은 각 버튼의 :active 로 */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* 주소창이 접히고 펴져도 보이는 높이에 맞춤 */
+#root {
+  height: 100dvh;
+}
+
+button,
+a,
+[role='button'] {
+  touch-action: manipulation; /* 두 번 눌러 확대를 기다리지 않고 바로 반응 */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* 16px 보다 작으면 iOS 가 입력할 때 화면을 확대함 */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1rem);
+  }
 }
 
 body {
@@ -15,18 +54,41 @@ body {
   font-family: var(--font-sans);
   font-feature-settings: 'tnum' 1;
   -webkit-font-smoothing: antialiased;
-  letter-spacing: -0.015em;
 }
 
-/* Apple 머티리얼: 반투명 + 흐림 (내비게이션 바, 탭 바) */
-.material {
-  background: color-mix(in srgb, var(--color-bg) 72%, transparent);
+/*
+ * 위에 붙은 바: 내용이 유리 아래로 지나가고, 아래 끝은 선 없이 흐려지며 사라짐
+ * --page = 그 화면의 배경색
+ */
+.scroll-edge::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -0.75rem;
+  z-index: -1;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--page) 80%, transparent);
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
+  mask-image: linear-gradient(to bottom, black calc(100% - 1.25rem), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 1.25rem), transparent);
+}
+/* 바로 아래에 붙은 바가 하나 더 있을 때: 유리를 겹치지 않고 한 덩어리로 */
+.scroll-edge-solid::before,
+.scroll-edge-solid ~ * .scroll-edge::before {
+  background: var(--page);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.scroll-edge-solid::before {
+  inset: 0;
+  mask-image: none;
+  -webkit-mask-image: none;
 }
 
 /* 떠 있는 바(모바일 탭 바·요약 바): 더 진한 유리 + 머리카락 테두리 + 위쪽 빛 반사 */
 .glass {
+  /* 비치는 배경 위에서는 회색 글자 대신 더 진한 글자 */
+  --color-fg-muted: color-mix(in srgb, var(--color-fg) 72%, transparent);
   background: color-mix(in srgb, var(--color-bg) 82%, transparent);
   backdrop-filter: saturate(190%) blur(28px);
   -webkit-backdrop-filter: saturate(190%) blur(28px);
@@ -70,19 +132,81 @@ body {
   animation: fade-in 120ms ease-out both;
 }
 
-/* 떠서 열리는 창 */
+/* 떠서 열리는 창: 누른 버튼 쪽(transform-origin)에서 나와 같은 길로 들어감 */
 @keyframes popover-in {
   from {
     opacity: 0;
-    transform: translateY(-2px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+    transform: scale(0.97);
   }
 }
 .animate-popover {
-  animation: popover-in 120ms ease-out both;
+  animation: popover-in 140ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+/* 알림: 아래에서 살짝 올라왔다가 아래로 */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+.animate-toast {
+  animation: toast-in 180ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+/* 닫힐 때는 들어온 움직임을 거꾸로 (이름이 달라야 다시 재생됨) */
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes popover-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+.animate-fade-in[data-closing] {
+  animation: fade-out 140ms ease-out both;
+}
+.animate-popover[data-closing] {
+  animation: popover-out 140ms ease-out both;
+}
+.animate-toast[data-closing] {
+  animation: toast-out 140ms ease-out both;
+}
+
+/* 누르는 순간 바로 반응하고, 뗄 때는 부드럽게 */
+.press:active {
+  transition-duration: 80ms !important;
+}
+
+/* 손가락으로 누르기 쉽게: 보이는 크기는 그대로, 누르는 범위만 44x44 까지 넓힘 (이미 크면 그대로)
+ * 옆 버튼과 범위가 겹치지 않게 중심 사이를 44px 이상 띄울 것 */
+@layer components {
+  .hit {
+    position: relative;
+  }
+  @media (pointer: coarse) {
+    .hit::after {
+      content: '';
+      position: absolute;
+      inset: min(0px, calc((100% - 2.75rem) / 2));
+    }
+  }
+}
+
+/* 테마를 바꿀 때만 잠깐 */
+.theme-fade,
+.theme-fade *,
+.theme-fade *::before {
+  transition: background-color 200ms ease, color 200ms ease !important;
 }
 
 /* 피하고 싶은 시간 빗금 */
@@ -105,10 +229,42 @@ body {
   animation: pop 400ms ease-out both;
 }
 
+/* '움직임 줄이기': 이동·크기 변화는 빼고 짧은 투명도·색 변화만 */
 @media (prefers-reduced-motion: reduce) {
-  .animate-fade-in,
+  *,
+  *::before,
+  *::after {
+    transition-property: opacity, color, background-color !important;
+  }
   .animate-popover,
+  .animate-toast {
+    animation-name: fade-in;
+  }
+  .animate-popover[data-closing],
+  .animate-toast[data-closing] {
+    animation-name: fade-out;
+  }
   .animate-pop {
     animation: none;
+  }
+}
+
+/* '투명도 줄이기'·'대비 높이기': 유리 대신 불투명한 면 */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .glass {
+    background: var(--color-bg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .scroll-edge::before {
+    background: var(--page);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+@media (prefers-contrast: more) {
+  .glass {
+    --color-fg-muted: var(--color-fg);
+    outline: 1px solid var(--color-border-strong);
   }
 }

@@ -17,6 +17,7 @@ export interface ConfigFile {
   desired_courses: ConfigFileCourse[]
   excluded_days: string[]
   excluded_time_slots: string[]
+  auto_fill: boolean
 }
 
 export const DEFAULT_CONFIG: ScheduleConfig = {
@@ -70,6 +71,7 @@ export function parseConfigFile(data: Record<string, unknown>): ScheduleConfig {
     excludedTimes: excludedRaw
       .map((t) => parseExcludedTime(String(t)))
       .filter((t): t is ExcludedTime => t !== null),
+    autoFill: data.auto_fill !== false,
   }
 }
 
@@ -89,5 +91,6 @@ export function toConfigFile(config: ScheduleConfig): ConfigFile {
     desired_courses: toCourses(config.desired),
     excluded_days: config.excludedDays,
     excluded_time_slots: config.excludedTimes.map((t) => `${t.day} ${t.start}~${t.end}`),
+    auto_fill: config.autoFill !== false,
   }
 }

@@ -39,6 +39,9 @@ def export_term(csv_path: str) -> dict:
                     {'day': s.day, 'start': s.start_time, 'end': s.end_time, 'room': s.room}
                     for s in c.time_slots
                 ],
+                # 비고가 있는 강의만 (용량 절약)
+                **({'note': c.note} if c.note else {}),
+                **({'restricted': True} if c.is_restricted else {}),
             }
             for c in courses
         ]

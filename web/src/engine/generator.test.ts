@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseConfigFile } from './config'
-import { toCourse } from './course'
+import { findCourses, toCourse } from './course'
 import { generateSchedules } from './generator'
-import { GenerationError, type CourseData, type ScheduleConfig, type TimeSlot } from './types'
+import { GenerationError, type CourseData, type CourseFilter, type ScheduleConfig, type TimeSlot } from './types'
 
 // --- Python tests/services/test_scheduler.py 이식 ---
 
@@ -42,8 +42,7 @@ describe('generateSchedules (mock data)', () => {
     const byId = new Map(mockCourses.map((c) => [c.id, c]))
     for (const s of out.schedules) {
       expect(s.totalCredits).toBeGreaterThanOrEqual(6)
-      const names = s.courseIds.map((id) => byId.get(id)!.name)
-      expect(names.some((n) => n === 'Math' || n === 'Math (B)')).toBe(true)
+      expect(s.courseIds.map((id) => byId.get(id)!.name)).toContain('Math')
     }
   })
 
@@ -74,6 +73,24 @@ describe('generateSchedules (mock data)', () => {
     expect([...out.schedules[0].courseIds].sort()).toEqual(['201', '202', '203'])
   })
 
+  it('이름이 똑같은 과목이 있으면 그 과목만, 없으면 키워드로 찾는다', () => {
+    const ids = (filter: CourseFilter) => findCourses(filter, mockCourses).map((c) => c.id)
+    expect(ids({ name: 'Math' })).toEqual(['101'])
+    expect(ids({ name: 'Mat' })).toEqual(['101', '106'])
+    expect(ids({ name: '(B) English' })).toEqual(['107'])
+    expect(ids({ name: 'Math', professor: 'Prof. B' })).toEqual([])
+  })
+
+  it('수강 대상이 정해진 강의로는 빈 학점을 채우지 않는다', () => {
+    const everyone = { ...make('301', '교양 A', 3, 'Prof. X', [slot('화', '09:00', '10:30')]), grade: '전학년' }
+    const restricted = { ...make('302', '교양 B', 3, 'Prof. Y', [slot('수', '09:00', '10:30')]), grade: '전학년', restricted: true }
+    const out = generateSchedules([mockCourses[0], everyone, restricted], basic({ minCredits: 6, required: [{ name: 'Math' }] }))
+    expect(out.schedules.map((s) => [...s.courseIds].sort())).toEqual([['101', '301']])
+    // 직접 담은 강의는 그대로 넣음
+    const picked = generateSchedules([mockCourses[0], restricted], basic({ minCredits: 6, required: [{ name: 'Math' }], desired: [{ name: '교양 B' }] }))
+    expect(picked.schedules).toHaveLength(1)
+  })
+
   it('필수 강의가 모두 제외 시간과 겹치면 오류', () => {
     expect(() =>
       generateSchedules(mockCourses, basic({ required: [{ name: 'Math' }], excludedTimes: [{ day: '월', start: '09:00', end: '12:00' }] })),
@@ -85,17 +102,17 @@ describe('generateSchedules (mock data)', () => {
   })
 })
 
-// --- Python 엔진과의 결과 일치 검증 (2026년 2학기 실제 데이터) ---
-// 기대값은 Python ScheduleGenerator 실행 결과 (전수 탐색 정답과 동일)
+// --- Python 엔진과의 결과 일치 검증 ---
+// 학기 데이터가 바뀌어도 깨지지 않게 고정된 강의 목록을 씀 (교수명·강좌번호는 가명).
+// Python tests/services/test_parity.py 가 같은 파일·같은 기대값을 확인함
 
-const realCourses = (
-  JSON.parse(readFileSync(resolve(__dirname, '../../public/data/mju_2026_2.json'), 'utf-8')) as { courses: CourseData[] }
-).courses.map(toCourse)
+const readJson = (path: string) => JSON.parse(readFileSync(resolve(__dirname, path), 'utf-8'))
+const realCourses = (readJson('fixtures/parity.json') as { courses: CourseData[] }).courses.map(toCourse)
 
 const realConfig = parseConfigFile({
   min_credits: 20,
   max_credits: 23,
-  required_courses: [{ name: '영어2', professor: '전미경' }, { name: '재무관리' }],
+  required_courses: [{ name: '영어2', professor: '교수3' }, { name: '재무관리' }],
   desired_courses: [
     { name: '공급사슬관리' },
     { name: '인적자원관리' },
@@ -104,7 +121,7 @@ const realConfig = parseConfigFile({
     { name: 'AI와데이터분석을위한기초수학및통계' },
     { name: '채플' },
     { name: '비즈니스프로세스애널리틱스' },
-    { name: '머신러닝', professor: '이승도' },
+    { name: '머신러닝', professor: '교수18' },
     { name: '경영과학' },
   ],
   excluded_days: [],
@@ -138,5 +155,17 @@ describe('Python 엔진과 결과 일치', () => {
     const out = generateSchedules(realCourses, config)
     expect(out.schedules.length).toBeGreaterThan(0)
     expect(out.schedules.every((s) => s.randomFilled && s.totalCredits >= 21 && s.totalCredits <= 23)).toBe(true)
+    // 끄면 채우지 않고 빈 결과
+    expect(generateSchedules(realCourses, { ...config, autoFill: false }).schedules).toHaveLength(0)
+  })
+})
+
+describe('배포할 강의 데이터', () => {
+  it('최신 학기 파일이 있고 강의가 들어 있다', () => {
+    const [term] = readJson('../../public/data/terms.json') as { key: string; count: number }[]
+    const { courses } = readJson(`../../public/data/${term.key}.json`) as { courses: CourseData[] }
+    expect(courses.length).toBeGreaterThan(0)
+    expect(courses).toHaveLength(term.count)
+    expect(courses.every((c) => c.id && c.name && c.slots.length > 0)).toBe(true)
   })
 })

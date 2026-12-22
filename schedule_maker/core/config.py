@@ -3,7 +3,7 @@
 이수학점 범위, 필수/희망 강의 필터 관리
 """
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import Callable, List, Optional, Tuple
 import json
 import os
 try:
@@ -22,24 +22,28 @@ class CourseFilter:
     professor: Optional[str] = None  # 예: "전미경"
     course_id: Optional[str] = None  # 예: "5924"
     
-    def matches(self, course: Course) -> bool:
-        """이 필터가 주어진 강의에 매칭되는지 확인 (AND 조건 + 스마트 검색)"""
+    def find(self, courses: List[Course]) -> List[Course]:
+        """이 필터에 맞는 강의 목록 (강의번호는 일치 검색, 강의명·교수명은 AND 조건)"""
         # 강의번호가 지정된 경우 최우선 확인 (일치 검색)
         if self.course_id:
-            return self.course_id == course.course_id
+            return [c for c in courses if c.course_id == self.course_id]
 
-        # Lv.1 검색 기능: 띄어쓰기는 AND 조건으로 처리 ("영어 회화" -> 영어 AND 회화)
-        if self.name:
-            keywords = self.name.split()
-            if not all(k in course.name for k in keywords):
-                return False
-        
-        if self.professor:
-            keywords = self.professor.split()
-            if not all(k in course.professor for k in keywords):
-                return False
-        
-        return True
+        by_name = self._narrow(courses, self.name, lambda c: c.name)
+        return self._narrow(by_name, self.professor, lambda c: c.professor)
+
+    @staticmethod
+    def _narrow(courses: List[Course], text: Optional[str], value: Callable[[Course], str]) -> List[Course]:
+        """
+        똑같은 이름이 있으면 그것만, 없을 때만 키워드로 검색
+        ("머신러닝"이 "융합머신러닝"까지 잡지 않게. "영어 회화"처럼 직접 입력한 키워드는 영어 AND 회화)
+        """
+        if not text:
+            return courses
+        exact = [c for c in courses if value(c) == text.strip()]
+        if exact:
+            return exact
+        keywords = text.split()
+        return [c for c in courses if all(k in value(c) for k in keywords)]
 
     def __eq__(self, other):
         if not isinstance(other, CourseFilter):
@@ -74,6 +78,7 @@ class ScheduleConfig:
     desired_filters: List[CourseFilter]  # 희망 강의 필터
     excluded_days: List[str]  # 제외할 요일 리스트 (예: ["금"])
     excluded_time_slots: List[Tuple[str, str, str]]  # 제외할 시간대 [(요일, 시작, 종료)]
+    auto_fill: bool = True  # 담은 강의로 최소 학점이 안 되면 '전학년' 교양으로 채우기
 
     def __eq__(self, other):
         if not isinstance(other, ScheduleConfig):
@@ -89,7 +94,8 @@ class ScheduleConfig:
                 self.required_filters == other.required_filters and
                 self.desired_filters == other.desired_filters and
                 set(self.excluded_days) == set(other.excluded_days) and
-                sorted(self.excluded_time_slots) == sorted(other.excluded_time_slots))
+                sorted(self.excluded_time_slots) == sorted(other.excluded_time_slots) and
+                self.auto_fill == other.auto_fill)
 
     def clone(self):
         """설정 객체 깊은 복사"""
@@ -166,7 +172,8 @@ def load_config_from_json(filepath: str = "config.json") -> ScheduleConfig:
         required_filters=required_filters,
         desired_filters=desired_filters,
         excluded_days=excluded_days,
-        excluded_time_slots=excluded_time_slots
+        excluded_time_slots=excluded_time_slots,
+        auto_fill=bool(data.get('auto_fill', True))
     )
     
     print("\n✅ 설정 로드 완료 (JSON 표준화 모드)")
@@ -194,7 +201,8 @@ def save_config_to_json(config: ScheduleConfig, filepath: str = "config.json"):
         "excluded_days": config.excluded_days,
         "excluded_time_slots": [
             f"{day} {start}~{end}" for day, start, end in config.excluded_time_slots
-        ]
+        ],
+        "auto_fill": config.auto_fill
     }
     
     with open(filepath, 'w', encoding='utf-8') as f:

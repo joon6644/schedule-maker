@@ -1,6 +1,6 @@
 import { Check, FolderOpen } from 'lucide-react'
 import { useState } from 'react'
-import { AddRow, Button, ConfirmDialog, Dialog, IconButton, NameForm, nextName, Section, type ToastData } from '../components/ui'
+import { AddRow, Button, ConfirmDialog, Dialog, NameForm, nextName, Section, type ToastData } from '../components/ui'
 import { CLASS_DAYS, type ScheduleConfig } from '../engine/types'
 import { useConfig, usePresets, useStore, type ConditionPreset } from '../lib/store'
 import { SavedRow } from './SavedPanel'
@@ -15,17 +15,10 @@ export function ConditionsButton({ notify, onApplied }: { notify: Notify; onAppl
   const [open, setOpen] = useState(false)
   return (
     <>
-      {/* Button 의 inline-flex 와 겹치지 않도록 반응형 표시는 감싸는 요소에서 처리 */}
-      <span className="hidden md:flex">
-        <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
-          <FolderOpen size={15} /> 저장·불러오기
-        </Button>
-      </span>
-      <span className="flex md:hidden">
-        <IconButton label="저장·불러오기" onClick={() => setOpen(true)}>
-          <FolderOpen size={17} />
-        </IconButton>
-      </span>
+      {/* 모바일에서도 글자를 보여 줌: 아이콘만으로는 '저장' 탭과 구분되지 않음 */}
+      <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
+        <FolderOpen size={15} /> 저장·불러오기
+      </Button>
       <Dialog open={open} onClose={() => setOpen(false)} title="조건 저장·불러오기">
         <SavedConditions
           notify={notify}
@@ -83,7 +76,7 @@ function SavedConditions({ onDone, notify }: { onDone: () => void; notify: Notif
             />
           </div>
         ) : duplicate && presets.some((p) => p.id === duplicate.id) ? (
-          <p className="flex min-h-11 items-center px-4 text-[15px] text-fg-muted">
+          <p className="flex min-h-11 items-center px-4 text-subhead text-fg-muted">
             이미 저장된 ‘{duplicate.name}’{withGwa(duplicate.name)} 동일합니다
           </p>
         ) : (
@@ -92,7 +85,7 @@ function SavedConditions({ onDone, notify }: { onDone: () => void; notify: Notif
       </Section>
 
       <Section title="저장한 조건" flush>
-        {presets.length === 0 && <p className="px-4 py-3 text-[15px] text-fg-subtle">없음</p>}
+        {presets.length === 0 && <p className="px-4 py-3 text-subhead text-fg-muted">없음</p>}
         {presets.map((p) => {
           const applied = sameConfig(p.config, config)
           return (
@@ -153,6 +146,7 @@ function summarize(c: ScheduleConfig) {
     `${c.minCredits}–${c.maxCredits}학점`,
     allDay.length > 0 && `${allDay.join('·')} 공강`,
     c.excludedTimes.length > 0 && `피하는 시간 ${new Set(c.excludedTimes.map((t) => `${t.start}-${t.end}`)).size}개`,
+    c.autoFill === false && '교양 채우기 끔',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -168,6 +162,7 @@ function sameConfig(a: ScheduleConfig, b: ScheduleConfig) {
       c.desired.map((f) => JSON.stringify(f)).sort(),
       [...c.excludedDays].sort(),
       c.excludedTimes.map((t) => `${t.day} ${t.start}-${t.end}`).sort(),
+      c.autoFill !== false,
     ])
   return key(a) === key(b)
 }

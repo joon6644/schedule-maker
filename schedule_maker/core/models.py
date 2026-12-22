@@ -1,6 +1,7 @@
 """
 시간표 조합 생성 프로그램 - 데이터 모델
 """
+import re
 from dataclasses import dataclass
 from typing import List
 
@@ -69,6 +70,12 @@ class TimeSlot:
         return f"{self.day} {self.start_time}~{self.end_time}"
 
 
+# 비고에 수강 대상이 적힌 강의 ("외국인학생 전용강좌", "타 단과대 학생 수강 불가", "4학년 대상 강좌" 등)
+RESTRICTED_NOTE = re.compile(r'전용|불가|대상|신입생|우선수강|외국인|topik|만 수강|급 이상|\d학년', re.IGNORECASE)
+# 외국인학생에게만 붙는 조건이거나 일반학생도 들을 수 있다는 문구 → 제한으로 보지 않음 ('외국안학생' 오타 포함)
+OPEN_NOTE = re.compile(r'외국.학생의 경우[^,/]*|[^,/]*일반학생 수강가능')
+
+
 @dataclass
 class Course:
     """강의 정보를 저장하는 클래스"""
@@ -80,6 +87,7 @@ class Course:
     category: str = ""  # 이수구분 (예: 전필, 교양 등)
     target_grade: str = ""  # 대상 학년 (예: 1학년, 전학년)
     time_mask: int = 0  # 비트마스크 (충돌 검사용)
+    note: str = ""  # 비고 (예: 외국인학생 전용강좌)
     
     def __post_init__(self):
         # 객체 생성 후 비트마스크 계산
@@ -90,6 +98,11 @@ class Course:
         """다른 강의와 시간 충돌이 있는지 확인 (비트마스크 사용)"""
         return (self.time_mask & other.time_mask) > 0
     
+    @property
+    def is_restricted(self) -> bool:
+        """누구나 들을 수 있는 강의가 아닌지 (무작위 채우기에서 제외)"""
+        return bool(RESTRICTED_NOTE.search(OPEN_NOTE.sub('', self.note)))
+
     @property
     def time_summary(self) -> str:
         """시간 정보를 문자열로 반환"""

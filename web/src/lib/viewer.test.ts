@@ -42,6 +42,7 @@ describe('describeChange', () => {
     [{ desired: [] }, "희망 '경영과학' 뺌"],
     [{ desired: [], required: [{ name: '경영과학' }] }, "'경영과학' 필수로 옮김"],
     [{ minCredits: 18, maxCredits: 21 }, '학점 범위 18–21'],
+    [{ autoFill: false }, '교양으로 채우기 끔'],
     [{ excludedDays: ['금' as const] }, '금요일 공강'],
     [{ excludedTimes: [{ day: '월' as const, start: '12:00', end: '13:00' }] }, '피하고 싶은 시간 추가'],
   ])('%o → %s', (patch, expected) => {

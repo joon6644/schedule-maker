@@ -1,7 +1,7 @@
 import { Check, ChevronDown, Plus, Search, X } from 'lucide-react'
-import { useDeferredValue, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Badge, Button, cx, EmptyState, IconButton } from '../components/ui'
-import { matchesFilter, timeSummary } from '../engine/course'
+import { findCourses, timeSummary } from '../engine/course'
 import { courseColorVars } from '../lib/courseColors'
 import type { PreviewItem } from './Timetable'
 import type { CourseData, CourseFilter } from '../engine/types'
@@ -20,8 +20,8 @@ interface Group {
 
 /**
  * 강의 검색 — 과목 단위로 한 줄, 펼치면 분반 목록
- * - ⊕: 과목 담기 (분반 상관없이) / 분반 옆 +: 이 분반만 담기
- * - 펼친 과목·누른 분반은 시간표에 점선으로 미리보기 (onPreview)
+ * - 펼치면 '분반 상관없이' 또는 분반마다 + 로 담기 (접힌 줄에는 + 를 두지 않음)
+ * - 펼친 과목·누른 분반은 시간표에 미리보기 (onPreview)
  */
 export function SearchPanel({ courses, onPreview, pageScroll }: {
   courses: CourseData[]
@@ -35,6 +35,20 @@ export function SearchPanel({ courses, onPreview, pageScroll }: {
   const [limit, setLimit] = useState(PAGE)
   const [open, setOpen] = useState<{ name: string; sectionId: string | null } | null>(null)
   const deferredQuery = useDeferredValue(query)
+  const root = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const more = useRef<HTMLDivElement>(null)
+  /** 이 목록을 굴리는 영역 (PC 는 패널 안, 모바일은 화면 전체) */
+  const scroller = () => (pageScroll ? root.current?.closest('.overflow-y-auto') : root.current?.querySelector('.overflow-y-auto')) ?? null
+
+  const search = (text: string) => {
+    setQuery(text)
+    setLimit(PAGE)
+    // 검색어가 바뀌면 펼친 과목·미리보기도 닫고, 가장 잘 맞는 결과가 보이게 맨 위로
+    setOpen(null)
+    onPreview(null)
+    scroller()?.scrollTo({ top: 0 })
+  }
 
   const groups = useMemo<Group[]>(() => {
     const keywords = deferredQuery.split(/\s+/).filter(Boolean).map(normalize)
@@ -60,9 +74,23 @@ export function SearchPanel({ courses, onPreview, pageScroll }: {
       })
   }, [courses, deferredQuery])
 
+  // 끝에 가까워지면 미리 이어서 보여 줌 ('더 보기'를 스무 번 누르지 않게)
+  useEffect(() => {
+    if (!more.current || groups.length <= limit) return
+    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && setLimit((l) => l + PAGE), { root: scroller(), rootMargin: '600px' })
+    observer.observe(more.current)
+    return () => observer.disconnect()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groups, limit])
+
+  /** 담은 강의에 해당하는 분반 */
+  const members = useMemo(() => {
+    const ids = (filters: CourseFilter[]) => new Set(filters.flatMap((f) => findCourses(f, courses).map((c) => c.id)))
+    return { required: ids(config.required), desired: ids(config.desired) }
+  }, [courses, config.required, config.desired])
   const membership = (sections: CourseData[]): ListType | null => {
-    if (config.required.some((f) => sections.some((c) => matchesFilter(f, c)))) return 'required'
-    if (config.desired.some((f) => sections.some((c) => matchesFilter(f, c)))) return 'desired'
+    if (sections.some((c) => members.required.has(c.id))) return 'required'
+    if (sections.some((c) => members.desired.has(c.id))) return 'desired'
     return null
   }
 
@@ -105,32 +133,44 @@ export function SearchPanel({ courses, onPreview, pageScroll }: {
   }
 
   return (
-    <div className={pageScroll ? undefined : 'flex h-full min-h-0 flex-col'}>
-      <div className={cx('px-4 pb-2', pageScroll ? 'sticky top-0 z-10 bg-surface pt-2' : 'pt-1')}>
-        <div className="relative">
+    <div ref={root} className={pageScroll ? undefined : 'flex h-full min-h-0 flex-col'}>
+      <div className={cx('px-4 pb-2', pageScroll ? 'scroll-edge sticky top-(--header-space) z-10' : 'pt-1')}>
+        {/* 보이는 검색창은 얇게, 누르는 범위는 위아래로 넓게 */}
+        <label className="relative block pointer-coarse:-my-1.5 pointer-coarse:py-1.5">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-fg-subtle" />
           <input
+            ref={input}
             value={query}
-            onChange={(e) => {
-              setQuery(e.target.value)
-              setLimit(PAGE)
-              // 검색어가 바뀌면 펼친 과목·미리보기도 닫음
-              setOpen(null)
-              onPreview(null)
-            }}
+            onChange={(e) => search(e.target.value)}
             placeholder="강의명, 교수명, 강의번호"
             aria-label="강의 검색"
-            className="h-8 w-full rounded-md bg-surface-sunken pr-8 pl-7.5 text-[14px] outline-none placeholder:text-fg-subtle focus:ring-2 focus:ring-accent-soft"
+            inputMode="search"
+            enterKeyHint="search"
+            autoCapitalize="none"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
+            // 결과는 입력하는 동안 이미 나옴 → 검색 키는 키보드만 내림
+            onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && e.currentTarget.blur()}
+            className="h-8 w-full rounded-md bg-surface-sunken pr-8 pl-7.5 text-label outline-none placeholder:text-fg-muted focus:ring-2 focus:ring-accent-soft"
           />
           {query && (
-            <IconButton label="검색어 지우기" size="sm" className="absolute top-1/2 right-1 size-6 -translate-y-1/2" onClick={() => setQuery('')}>
+            <IconButton
+              label="검색어 지우기"
+              size="sm"
+              className="absolute top-1/2 right-1 size-6 -translate-y-1/2"
+              onClick={() => {
+                search('')
+                input.current?.focus() // 지우고 바로 다시 입력
+              }}
+            >
               <X size={12} />
             </IconButton>
           )}
-        </div>
+        </label>
       </div>
 
-      <div className={cx('px-2 pb-4', !pageScroll && 'min-h-0 flex-1 overflow-y-auto')}>
+      <div className={cx('px-2 pb-4', !pageScroll && 'min-h-0 flex-1 overflow-y-auto overscroll-contain')}>
         {groups.length === 0 ? (
           <EmptyState icon={<Search size={36} strokeWidth={1.5} />} title="검색 결과 없음" />
         ) : (
@@ -142,14 +182,15 @@ export function SearchPanel({ courses, onPreview, pageScroll }: {
               const profs = [...new Set(g.sections.map((c) => c.professor).filter(Boolean))]
               return (
                 <li key={g.name} className={cx('rounded-md transition-colors', isOpen ? 'bg-surface-raised shadow-sm' : 'hover:bg-surface-hover')}>
-                  <div className="py-2 pr-3 pl-3">
-                    <button type="button" onClick={() => expand(g)} aria-expanded={isOpen} className="flex w-full min-w-0 items-center gap-2 text-left">
+                  {/* 줄 전체가 누르는 범위. 글자는 검색창과 같은 세로선에 맞춤 */}
+                  <div>
+                    <button type="button" onClick={() => expand(g)} aria-expanded={isOpen} className="press flex w-full min-w-0 items-center gap-2 px-2 py-2 text-left transition active:opacity-60">
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                          <span className="min-w-0 text-[15px] leading-snug font-semibold tracking-tight break-keep [overflow-wrap:anywhere]">{g.name}</span>
+                          <span className="min-w-0 text-subhead leading-snug font-semibold break-keep [overflow-wrap:anywhere]">{g.name}</span>
                           {member && <Badge tone={member === 'required' ? 'accent' : 'neutral'}>{member === 'required' ? '필수' : '희망'}</Badge>}
                         </span>
-                        <span className="mt-0.5 block truncate text-[13px] text-fg-muted">
+                        <span className="mt-0.5 block truncate text-footnote text-fg-muted">
                           {g.sections.length > 1 ? `분반 ${g.sections.length}개` : timeSummary(g.sections[0])} · {credits}학점
                           {profs.length > 0 && ` · ${profs.slice(0, 2).join(', ')}${profs.length > 2 ? ` 외 ${profs.length - 2}명` : ''}`}
                         </span>
@@ -161,10 +202,10 @@ export function SearchPanel({ courses, onPreview, pageScroll }: {
                   {isOpen && (
                     <ul className="animate-fade-in px-1.5 pb-1.5">
                       {g.sections.length > 1 && (
-                        <li className="flex items-center gap-1 rounded-md transition-colors hover:bg-surface-hover">
+                        <li className="flex items-center gap-1 rounded-md transition-colors hover:bg-surface-hover pointer-coarse:gap-2">
                           <span className="min-w-0 flex-1 py-2 pr-1 pl-2.5">
-                            <span className="block text-[13px] font-medium">분반 상관없이</span>
-                            <span className="block text-[12px] text-fg-muted">시간표에 맞는 분반으로 자동</span>
+                            <span className="block text-footnote font-medium">분반 상관없이</span>
+                            <span className="block text-caption text-fg-muted">시간표에 맞는 분반으로 자동</span>
                           </span>
                           <AddToggle added={anyAdded(g.name)} label="분반 상관없이 담기" onClick={() => toggleAny(g.name)} />
                         </li>
@@ -178,16 +219,17 @@ export function SearchPanel({ courses, onPreview, pageScroll }: {
                         const implied = !single && !added && anyAdded(g.name)
                         const toggle = () => (single && !sectionAdded(c) ? toggleAny(g.name) : toggleSection(c))
                         return (
-                          <li key={c.id} className={cx('flex items-center gap-1 rounded-md transition-colors', selected ? 'bg-surface-sunken' : 'hover:bg-surface-hover')}>
-                            <button type="button" onClick={() => selectSection(g, c, i)} aria-pressed={selected} className="flex min-w-0 flex-1 items-center gap-2.5 py-2 pr-1 pl-2.5 text-left">
+                          <li key={c.id} className={cx('flex items-center gap-1 rounded-md transition-colors pointer-coarse:gap-2', selected ? 'bg-surface-sunken' : 'hover:bg-surface-hover')}>
+                            <button type="button" onClick={() => selectSection(g, c, i)} aria-pressed={selected} className="press flex min-w-0 flex-1 items-center gap-2.5 py-2 pr-1 pl-2.5 text-left transition active:opacity-60">
                               {/* 시간표 미리보기와 같은 색 */}
                               <span className="size-2.5 shrink-0 rounded-full" style={{ background: courseColorVars(colorNo(i)).bar }} />
                               <span className="min-w-0 flex-1">
-                                <span className="block truncate text-[13px] tabular-nums">{timeSummary(c)}</span>
-                                <span className="block truncate text-[12px] text-fg-muted">
+                                <span className="block truncate text-footnote tabular-nums">{timeSummary(c)}</span>
+                                <span className="block truncate text-caption text-fg-muted">
                                   {c.professor || '교수 미정'} · #{c.id}
                                   {c.slots[0]?.room && ` · ${c.slots[0].room}`}
                                 </span>
+                                {c.note && <span className={cx('block text-caption break-keep', c.restricted ? 'text-warning' : 'text-fg-muted')}>{c.note}</span>}
                               </span>
                             </button>
                             <AddToggle added={added} implied={implied} label={single ? '담기' : '이 분반만 담기'} onClick={toggle} />
@@ -202,7 +244,7 @@ export function SearchPanel({ courses, onPreview, pageScroll }: {
           </ul>
         )}
         {groups.length > limit && (
-          <div className="flex justify-center pt-3">
+          <div ref={more} className="flex justify-center pt-3">
             <Button variant="secondary" size="sm" onClick={() => setLimit((l) => l + PAGE)}>
               더 보기
             </Button>

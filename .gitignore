@@ -22,7 +22,9 @@ data/config.json
 data/configs/
 schedule_results.html
 *.html
-!mju_*.csv
+# 원본 강의 CSV는 로컬에만 둔다 (웹에는 변환된 JSON만 배포)
+data/csv/
+mju_*.csv
 
 # IDE
 .vscode/

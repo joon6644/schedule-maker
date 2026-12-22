@@ -132,7 +132,7 @@ class ConfigViewModel(BaseViewModel):
         
         for f in req_filters:
              # Find matching course (Assume 1st match for constraints check)
-             match = next((c for c in all_courses if f.matches(c)), None)
+             match = next(iter(f.find(all_courses)), None)
              if match:
                  total_required_credits += match.credits
         
@@ -159,7 +159,7 @@ class ConfigViewModel(BaseViewModel):
             # [Fix] Use getter method
             courses = self.course_service.get_all_courses() if self.course_service else []
             for f in req:
-                m = next((c for c in courses if f.matches(c)), None)
+                m = next(iter(f.find(courses)), None)
                 if m: total += m.credits
         
         if total > max_c: return (False, f"필수 강의 학점({total}) 초과")

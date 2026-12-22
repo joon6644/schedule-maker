@@ -42,7 +42,7 @@ export function ResultSummary({ generation, credits, variant, compact, onOpen }:
             <span className="text-fg-muted">개{isCapped(count) && '+'}</span>
             {credits !== null && count > 0 && (
               <>
-                <span className="text-fg-subtle"> · </span>
+                <span className="text-fg-muted"> · </span>
                 <span key={`c${credits}`} className="animate-pop font-semibold text-fg tabular-nums">
                   {credits}
                 </span>
@@ -57,7 +57,7 @@ export function ResultSummary({ generation, credits, variant, compact, onOpen }:
 
   if (variant === 'sidebar') {
     return (
-      <div aria-live="polite" className="mx-4 mb-4 flex min-h-11 items-center rounded-lg bg-surface-raised px-4 text-[14px] shadow-sm">
+      <div aria-live="polite" className="mx-4 mb-4 flex min-h-11 items-center rounded-lg bg-surface-raised px-4 text-label shadow-sm">
         {content}
       </div>
     )
@@ -68,13 +68,13 @@ export function ResultSummary({ generation, credits, variant, compact, onOpen }:
       onClick={onOpen}
       aria-live="polite"
       className={cx(
-        'glass fixed right-4 left-4 z-30 flex h-12 items-center justify-between gap-2 rounded-full pr-3 pl-5 text-left text-[14px] transition-[bottom,opacity,scale] duration-500 ease-ios active:scale-[0.99]',
+        'glass press fixed right-(--bar-right) left-(--bar-left) z-30 flex h-12 items-center justify-between gap-2 rounded-full pr-3 pl-5 text-left text-label transition-[bottom,opacity,scale] duration-500 ease-ios active:scale-[0.99]',
         // 탭 바와 간격 12px. 접힐 때는 탭 바 뒤로 내려가며 사라짐
-        compact ? 'pointer-events-none bottom-3 scale-95 opacity-0' : 'bottom-[92px]',
+        compact ? 'pointer-events-none bottom-(--bar-bottom-compact) scale-95 opacity-0' : 'bottom-[calc(var(--bar-bottom)_+_4.75rem)]',
       )}
     >
       {content}
-      <span className="flex shrink-0 items-center text-[13px] font-semibold text-accent-fg">
+      <span className="flex shrink-0 items-center text-footnote font-semibold text-accent-fg">
         시간표 보기 <ChevronRight size={16} strokeWidth={2.5} />
       </span>
     </button>

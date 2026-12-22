@@ -3,9 +3,9 @@
  * Python schedule_maker/services/scheduler.py 의 TypeScript 이식판.
  *
  * - 순수 시간표: 한 번의 DFS로 조건을 만족하는 모든 조합을 수집 (결정적)
- * - 순수 시간표가 없으면: 학점 미달 시간표에 '전학년' 강의를 무작위로 채움 (Fill 모드)
+ * - 순수 시간표가 없으면: 학점 미달 시간표에 '전학년' 강의를 무작위로 채움 (Fill 모드, autoFill 이 켜져 있을 때만)
  */
-import { matchesFilter, rangeMask, SLOTS_PER_DAY, DAY_INDEX, timeToIndex } from './course'
+import { findCourses, rangeMask, SLOTS_PER_DAY, DAY_INDEX, timeToIndex } from './course'
 import {
   GenerationError,
   type Course,
@@ -124,7 +124,7 @@ export function generateSchedules(
   const deadline = startedAt + ALGO.MAX_TOTAL_MS
   const { minCredits, maxCredits } = config
 
-  const findMatching = (filter: CourseFilter) => allCourses.filter((c) => matchesFilter(filter, c))
+  const findMatching = (filter: CourseFilter) => findCourses(filter, allCourses)
 
   // 제외 시간 비트마스크 (요일 전체 + 특정 시간대)
   let excludedMask = 0n
@@ -230,10 +230,10 @@ export function generateSchedules(
 
   let results = pure
 
-  // 5. 순수 시간표가 없으면 무작위 채우기 모드
-  if (results.length === 0) {
+  // 5. 순수 시간표가 없으면 무작위 채우기 모드 (조건에서 껐으면 빈 결과 그대로)
+  if (results.length === 0 && config.autoFill !== false) {
     const fillCandidates = allCourses.filter(
-      (c) => (c.grade.includes('전학년') || c.category.includes('전학년')) && !EXCLUDED_RANDOM_FILL.has(c.name),
+      (c) => (c.grade.includes('전학년') || c.category.includes('전학년')) && !EXCLUDED_RANDOM_FILL.has(c.name) && !c.restricted,
     )
     const partials = collectPartials(requiredCombinations, candidates, config, deadline, now)
     results = fillPartials(partials, fillCandidates, config, isExcluded, seen, rng)

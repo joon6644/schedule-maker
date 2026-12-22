@@ -64,7 +64,7 @@ export function SavedRow({ name, detail, active, activeMark, onClick, onRename, 
   const [editing, setEditing] = useState(false)
   const highlight = active && !activeMark
   return (
-    <div className={cx('flex items-center gap-1 rounded-md pr-2 transition-colors', highlight ? 'bg-surface-sunken' : 'hover:bg-surface-hover')}>
+    <div className={cx('flex items-center gap-1 rounded-md pr-2 transition-colors pointer-coarse:gap-4', highlight ? 'bg-surface-sunken' : 'hover:bg-surface-hover')}>
       {editing ? (
         <RenameInput
           initial={name}
@@ -74,12 +74,12 @@ export function SavedRow({ name, detail, active, activeMark, onClick, onRename, 
           }}
         />
       ) : (
-        <button type="button" onClick={onClick} aria-pressed={active} className="min-w-0 flex-1 py-2.5 pl-4 text-left">
+        <button type="button" onClick={onClick} aria-pressed={active} className="press min-w-0 flex-1 py-2.5 pl-4 text-left transition active:opacity-60">
           <span className="flex items-center gap-1.5">
-            <span className={cx('truncate text-[15px] font-semibold tracking-tight', highlight && 'text-accent-fg')}>{name}</span>
+            <span className={cx('truncate text-subhead font-semibold', highlight && 'text-accent-fg')}>{name}</span>
             {active && activeMark}
           </span>
-          <span className="block truncate text-[13px] text-fg-muted">{detail}</span>
+          <span className="block truncate text-footnote text-fg-muted">{detail}</span>
         </button>
       )}
       {!editing && (
@@ -114,8 +114,10 @@ function RenameInput({ initial, onDone }: { initial: string; onDone: (name: stri
         if (e.key === 'Escape') finish(null)
       }}
       maxLength={30}
+      enterKeyHint="done"
+      autoComplete="off"
       aria-label="이름"
-      className="my-1.5 ml-2 h-9 min-w-0 flex-1 rounded-md bg-surface-sunken px-2 text-[15px] font-semibold outline-none focus:ring-2 focus:ring-accent-soft"
+      className="my-1.5 ml-2 h-9 min-w-0 flex-1 rounded-md bg-surface-sunken px-2 text-subhead font-semibold outline-none focus:ring-2 focus:ring-accent-soft"
     />
   )
 }

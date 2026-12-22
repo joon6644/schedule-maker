@@ -51,18 +51,19 @@ export function toCourse(data: CourseData): Course {
   }
 }
 
-/** Python CourseFilter.matches 와 동일한 규칙 */
-export function matchesFilter(filter: CourseFilter, course: CourseData): boolean {
-  if (filter.courseId) return filter.courseId === course.id
-  if (filter.name) {
-    const keywords = filter.name.split(/\s+/).filter(Boolean)
-    if (!keywords.every((k) => course.name.includes(k))) return false
-  }
-  if (filter.professor) {
-    const keywords = filter.professor.split(/\s+/).filter(Boolean)
-    if (!keywords.every((k) => course.professor.includes(k))) return false
-  }
-  return true
+/** 똑같은 이름이 있으면 그것만, 없을 때만 키워드로 검색 ("머신러닝"이 "융합머신러닝"까지 잡지 않게) */
+function narrow<T extends CourseData>(courses: T[], text: string | undefined, key: 'name' | 'professor'): T[] {
+  if (!text) return courses
+  const exact = courses.filter((c) => c[key] === text.trim())
+  if (exact.length) return exact
+  const keywords = text.split(/\s+/).filter(Boolean)
+  return courses.filter((c) => keywords.every((k) => c[key].includes(k)))
+}
+
+/** 필터에 맞는 강의 목록 (Python CourseFilter.find 와 동일한 규칙) */
+export function findCourses<T extends CourseData>(filter: CourseFilter, courses: T[]): T[] {
+  if (filter.courseId) return courses.filter((c) => c.id === filter.courseId)
+  return narrow(narrow(courses, filter.name, 'name'), filter.professor, 'professor')
 }
 
 export function describeFilter(filter: CourseFilter): string {
